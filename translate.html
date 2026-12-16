@@ -165,7 +165,7 @@ body{
   </head>
   <body>
     <div class="container">
-      <p style="font:14px sans-serif;padding:0 0 12px">Use sample text only. Translation sends your phrase to MyMemory.</p><div class="wrapper">
+      <p style="font:14px sans-serif;padding:0 0 12px">Demo only. MyMemory receives your text and can return inaccurate matches. Use sample phrases and check the result.</p><div class="wrapper">
         <div class="text-input">
           <textarea spellcheck="false" class="from-text" placeholder="Enter text"></textarea>
           <textarea spellcheck="false" readonly disabled class="to-text" placeholder="Translation"></textarea>
@@ -299,7 +299,7 @@ toText = document.querySelector(".to-text"),
 exchageIcon = document.querySelector(".exchange"),
 selectTag = document.querySelectorAll("select"),
 icons = document.querySelectorAll(".row i");
-translateBtn = document.querySelector("button"),
+const translateBtn = document.querySelector("button");
 
 selectTag.forEach((tag, id) => {
     for (let country_code in countries) {
@@ -324,19 +324,45 @@ fromText.addEventListener("keyup", () => {
     }
 });
 
-translateBtn.addEventListener("click", () => {
-    let text = fromText.value.trim(),
-    translateFrom = selectTag[0].value,
-    translateTo = selectTag[1].value;
-    if(!text) return;
+let requestNumber = 0;
+const resetResult = () => {
+    requestNumber++;
     toText.value = "";
-    toText.setAttribute("placeholder", "Translating...");
-    let apiUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${translateFrom}|${translateTo}`;
-    fetch(apiUrl).then(res => res.json()).then(data => {
-        if (Number(data.responseStatus) !== 200) throw new Error("Translation unavailable");
-        toText.value = data.responseData.translatedText;
-        toText.setAttribute("placeholder", "Translation");
-    }).catch(()=>{toText.placeholder="Could not reach the translation service. Please retry."});
+    toText.placeholder = "Translation";
+};
+fromText.addEventListener("input", resetResult);
+selectTag.forEach(el => el.addEventListener("change", resetResult));
+exchageIcon.addEventListener("click", () => {requestNumber++});
+translateBtn.addEventListener("click", async () => {
+    const text = fromText.value.trim();
+    if (!text) return resetResult();
+    const id = ++requestNumber;
+    const [source, target] = Array.from(selectTag, el => el.value.split("-")[0]);
+    toText.value = "";
+    if (source === target) { toText.value = text; return; }
+    if (new TextEncoder().encode(text).length > 500) {
+        toText.placeholder = "Try a shorter phrase (500 bytes maximum).";
+        return;
+    }
+    toText.placeholder = "Translating...";
+    try {
+        const params = new URLSearchParams({q:text,langpair:source+"|"+target,mt:"1"});
+        const res = await fetch("https://api.mymemory.translated.net/get?" + params);
+        if (!res.ok) throw new Error("Service unavailable");
+        const data = await res.json();
+        if (id !== requestNumber) return;
+        if (Number(data.responseStatus)!==200) throw new Error("Request rejected");
+        const machine = (data.matches || []).find(m => String(m.id)==="0" && m.segment===text && m.translation);
+        const answer = machine?.translation || data.responseData?.translatedText;
+        if (!answer || (target==="hi" && !/[\u0900-\u097F]/.test(answer) && /[a-z]/i.test(text))) {
+            toText.placeholder = "No reliable match. Try a complete sentence.";
+            return;
+        }
+        toText.value = answer;
+        toText.placeholder = "Translation";
+    } catch {
+        if (id===requestNumber) toText.placeholder = "Translation unavailable. Try again later.";
+    }
 });
 
 icons.forEach(icon => {
@@ -362,5 +388,4 @@ icons.forEach(icon => {
     });
 });
 
-</script></body>
-</html>
+</script></body></html>
