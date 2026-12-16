@@ -329,15 +329,12 @@ translateBtn.addEventListener("click", () => {
     translateFrom = selectTag[0].value,
     translateTo = selectTag[1].value;
     if(!text) return;
+    toText.value = "";
     toText.setAttribute("placeholder", "Translating...");
     let apiUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${translateFrom}|${translateTo}`;
     fetch(apiUrl).then(res => res.json()).then(data => {
+        if (Number(data.responseStatus) !== 200) throw new Error("Translation unavailable");
         toText.value = data.responseData.translatedText;
-        data.matches.forEach(data => {
-            if(data.id === 0) {
-                toText.value = data.translation;
-            }
-        });
         toText.setAttribute("placeholder", "Translation");
     }).catch(()=>{toText.placeholder="Could not reach the translation service. Please retry."});
 });
